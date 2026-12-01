@@ -2,8 +2,8 @@
 # mirrors this file verbatim to https://github.com/sigurdarson/homebrew-tap/blob/main/Casks/lokal.rb.
 # Do not edit the copy in the tap.
 cask "lokal" do
-  version "0.1.0"
-  sha256 "bdc9c7a3e8226629a678bcbbbf3f3b5d139e5b21b1cfe33233255d67260b5ac1"
+  version "0.1.1"
+  sha256 "b7e96991d1d6ae176d14512b5d5eec8a0c22e05c2458864610c653235bd93b91"
 
   url "https://github.com/sigurdarson/lokal/releases/download/v#{version}/Lokal-#{version}.dmg"
   name "Lokal"
