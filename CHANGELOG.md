@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
 ### Changed
 
 - Sparkle, the framework behind automatic updates, is updated from 2.9.6 to 2.10.1.
@@ -21,5 +23,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Ports are classified as primary or hidden. Debug inspectors, ephemeral-range sockets, GUI applications and system daemons are left out by default; a setting shows them.
 - Signed and notarized builds, distributed as a `.dmg` and through `brew install sigurdarson/tap/lokal`, with automatic updates via Sparkle.
 
-[Unreleased]: https://github.com/sigurdarson/lokal/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/sigurdarson/lokal/compare/v0.1.1...HEAD
 [0.1.0]: https://github.com/sigurdarson/lokal/releases/tag/v0.1.0
+[0.1.1]: https://github.com/sigurdarson/lokal/compare/v0.1.0...v0.1.1
