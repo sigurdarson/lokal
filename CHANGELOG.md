@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Sparkle, the framework behind automatic updates, is updated from 2.9.6 to 2.10.1.
+
 ## [0.1.0] - 2026-09-09
 
 ### Added
