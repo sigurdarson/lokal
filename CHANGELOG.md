@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - Click a row to see its details: HTTP status and response time, page title, bound address, uptime, CPU and memory, full command line and working directory. Watch, QR code, copy, Finder, editor and terminal actions sit in the details too, so they no longer live only in the context menu.
@@ -34,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Ports are classified as primary or hidden. Debug inspectors, ephemeral-range sockets, GUI applications and system daemons are left out by default; a setting shows them.
 - Signed and notarized builds, distributed as a `.dmg` and through `brew install sigurdarson/tap/lokal`, with automatic updates via Sparkle.
 
-[Unreleased]: https://github.com/sigurdarson/lokal/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/sigurdarson/lokal/compare/v0.2.0...HEAD
 [0.1.0]: https://github.com/sigurdarson/lokal/releases/tag/v0.1.0
 [0.1.1]: https://github.com/sigurdarson/lokal/compare/v0.1.0...v0.1.1
+[0.2.0]: https://github.com/sigurdarson/lokal/compare/v0.1.1...v0.2.0
