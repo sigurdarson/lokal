@@ -1,6 +1,6 @@
 # Lokal
 
-> Lokal is a free, open source macOS menu bar app that lists every port your machine is listening on, the process behind each one, and the project it belongs to. It recognises common services and lets you open, copy, reveal, or kill each one from the menu bar. No accounts, no telemetry.
+> Lokal is a free, open source macOS menu bar app that lists every port your machine is listening on, the process behind each one, and the project it belongs to. It recognises common services, shows each web server's page title, status, uptime, CPU and memory, and lets you open, copy, reveal, watch, open on your phone, or kill each one from the menu bar. No accounts, no telemetry.
 
 Requirements: macOS 15 or later on Apple silicon. Signed and notarized. MIT licensed.
 
@@ -12,8 +12,11 @@ Install with Homebrew: `brew install sigurdarson/tap/lokal`, or download the .dm
 - Each process's working directory is resolved to the nearest manifest (package.json, Package.swift, Cargo.toml, pyproject.toml, go.mod, Gemfile, and more) and git root, so ports group by project.
 - Well-known services (Postgres, MySQL, Redis, MongoDB, Vite, Next.js, Rails, Django, Docker and OrbStack containers, and others) are matched from a JSON catalog that anyone can extend.
 - Debug inspectors, ephemeral sockets, GUI apps and system daemons are hidden by default; a setting shows them.
-- Actions per port: open in browser, copy URL, reveal in Finder, open in editor or terminal, kill with inline confirmation.
-- Updates come through Sparkle from https://lokal.sigurdarson.is/appcast.xml, the only network request the app makes.
+- Click a port for details: page title and HTTP status, uptime, CPU and memory, bound address, full command line and working directory. Web servers get one GET on localhost when they appear and when the panel opens; redirects are not followed.
+- Servers listening on all interfaces show a QR code for the Mac's LAN address, generated locally, to open them on a phone.
+- Watched ports stay in the panel while down and post a notification when they stop (restarts and ports killed from Lokal do not notify). While a port is watched, Lokal scans every 5 seconds in the background; otherwise it scans only while the panel is open.
+- Actions per port: open in browser, copy URL, reveal in Finder, open in editor or terminal, watch, kill with inline confirmation.
+- Updates come through Sparkle from https://lokal.sigurdarson.is/appcast.xml, the only connection that leaves the Mac.
 
 ## Pages
 
