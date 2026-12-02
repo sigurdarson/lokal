@@ -24,6 +24,21 @@ struct KillConfirmation: Equatable {
     }
 }
 
+/// The latest HTTP probe of one entry, tied to the process that answered it.
+struct ProbeRecord: Equatable {
+    let result: HTTPProbeResult
+    let probedAt: Date
+    let identity: ProcessIdentity
+}
+
+/// Live resource figures for the expanded row.
+struct ResourceUsage: Equatable {
+    let entryID: String
+    let memoryBytes: UInt64
+    let cpuPercent: Double?
+    let threadCount: Int?
+}
+
 /// Owns the current snapshot, the polling lifecycle, kill confirmations and all row actions.
 @Observable
 final class AppModel {
@@ -33,26 +48,48 @@ final class AppModel {
     private(set) var isPanelVisible = false
     private(set) var killStates: [String: KillState] = [:]
     private(set) var confirmations: [String: KillConfirmation] = [:]
+    /// The row showing its details. One at a time.
+    private(set) var expandedEntryID: String?
+    private(set) var probes: [String: ProbeRecord] = [:]
+    private(set) var usage: ResourceUsage?
+    /// Where a phone on the same network can reach the expanded row, when it can.
+    private(set) var phoneURL: URL?
+    private(set) var notificationsDenied = false
 
     let preferences = Preferences()
 
     @ObservationIgnored private let scanner = PortScanner()
     @ObservationIgnored private let terminator = ProcessTerminator()
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
-    @ObservationIgnored private var badgeTask: Task<Void, Never>?
+    @ObservationIgnored private var backgroundTask: Task<Void, Never>?
     @ObservationIgnored private var confirmationTimers: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var failureTimers: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let httpProbe = HTTPProbe()
+    @ObservationIgnored private var probesInFlight: Set<String> = []
+    @ObservationIgnored private var reprobeOnNextRefresh = false
+    @ObservationIgnored private var lastSample: ProcessSample?
+    @ObservationIgnored private var stopDetector = StopDetector()
+    @ObservationIgnored private let notifier = Notifier()
 
     static let panelPollingInterval: Duration = .seconds(2)
     static let badgePollingInterval: Duration = .seconds(30)
+    static let alertPollingInterval: Duration = .seconds(5)
+    /// Opening the panel re-checks web servers whose last answer is older than this.
+    static let probeMaximumAge: TimeInterval = 10
 
     init() {
-        updateBadgePolling()
+        updateBackgroundPolling()
+        Task { await refreshNotificationAuthorization() }
     }
 
     /// What the header and badge count: everything, or only primary ports when auxiliary ones are folded.
     var listeningCount: Int {
         preferences.showsAuxiliaryPorts ? snapshot.entries.count : snapshot.primaryCount
+    }
+
+    /// Groups with something to show. A group whose ports are all folded away would only be an empty header.
+    var visibleGroups: [ProjectGroup] {
+        preferences.showsAuxiliaryPorts ? snapshot.groups : snapshot.groups.filter { !$0.primaryEntries.isEmpty }
     }
 
     var hiddenCount: Int {
@@ -77,8 +114,9 @@ final class AppModel {
 
     func panelDidAppear() {
         isPanelVisible = true
-        badgeTask?.cancel()
-        badgeTask = nil
+        reprobeOnNextRefresh = true
+        backgroundTask?.cancel()
+        backgroundTask = nil
         pollingTask?.cancel()
         pollingTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -93,18 +131,27 @@ final class AppModel {
         pollingTask?.cancel()
         pollingTask = nil
         for id in Array(confirmations.keys) { cancelConfirmation(id) }
-        updateBadgePolling()
+        updateBackgroundPolling()
     }
 
-    /// Background polling exists only to keep the badge count honest, and only when the user asked for it.
-    func updateBadgePolling() {
-        badgeTask?.cancel()
-        badgeTask = nil
-        guard preferences.showsBadge, !isPanelVisible else { return }
-        badgeTask = Task { [weak self] in
+    /// Background polling runs only for what the user asked for: stop alerts (every 5 s) or the badge count
+    /// (every 30 s). Otherwise Lokal scans only while the panel is open.
+    func updateBackgroundPolling() {
+        backgroundTask?.cancel()
+        backgroundTask = nil
+        guard !isPanelVisible else { return }
+        let interval: Duration
+        if alertsNeedPolling {
+            interval = Self.alertPollingInterval
+        } else if preferences.showsBadge {
+            interval = Self.badgePollingInterval
+        } else {
+            return
+        }
+        backgroundTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                try? await Task.sleep(for: Self.badgePollingInterval)
+                try? await Task.sleep(for: interval, tolerance: .seconds(1))
             }
         }
     }
@@ -120,6 +167,15 @@ final class AppModel {
         for id in killStates.keys where !ids.contains(id) {
             clearKillState(id)
         }
+        probes = probes.filter { ids.contains($0.key) }
+        if let expandedEntryID, !ids.contains(expandedEntryID) {
+            collapseDetails()
+        }
+        detectStops()
+        guard isPanelVisible else { return }
+        probeWebServers(maximumAge: reprobeOnNextRefresh ? Self.probeMaximumAge : .infinity)
+        reprobeOnNextRefresh = false
+        updateExpandedDetails()
     }
 
     // MARK: - Kill
@@ -171,6 +227,8 @@ final class AppModel {
 
         do {
             try terminator.terminate(entry.pid)
+            // Stopping it on purpose is not something to be alerted about.
+            stopDetector.forget(entry.port)
         } catch {
             fail(entry.id, message(for: error))
             return
@@ -277,5 +335,175 @@ final class AppModel {
 
     func hasProjectActions(_ entry: PortEntry) -> Bool {
         entry.project != nil || entry.process.workingDirectory.map { $0 != "/" } == true
+    }
+
+    func copy(_ url: URL) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(url.absoluteString, forType: .string)
+    }
+
+    // MARK: - Details
+
+    func isExpanded(_ entry: PortEntry) -> Bool {
+        expandedEntryID == entry.id
+    }
+
+    func toggleDetails(_ entry: PortEntry) {
+        if isExpanded(entry) {
+            collapseDetails()
+            return
+        }
+        withAnimation(detailAnimation) { expandedEntryID = entry.id }
+        lastSample = nil
+        usage = nil
+        updateExpandedDetails()
+        probe(entry, maximumAge: 3)
+        // A second sample shortly after the first gives a CPU figure without waiting for the next refresh.
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard self?.expandedEntryID == entry.id else { return }
+            self?.updateExpandedDetails()
+        }
+    }
+
+    func collapseDetails() {
+        guard expandedEntryID != nil else { return }
+        withAnimation(detailAnimation) { expandedEntryID = nil }
+        lastSample = nil
+        usage = nil
+        phoneURL = nil
+    }
+
+    private var detailAnimation: Animation {
+        Theme.reveal(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    }
+
+    private func updateExpandedDetails() {
+        guard let id = expandedEntryID, let entry = snapshot.entries.first(where: { $0.id == id }) else { return }
+        phoneURL = LANAddress.phoneURL(for: entry)
+        // A container's port is owned by Docker's backend; its CPU and memory say nothing about the container.
+        guard entry.container == nil, let sample = ProcessSampler.sample(entry.pid) else {
+            usage = nil
+            return
+        }
+        let cpu = lastSample.flatMap { sample.cpuPercent(since: $0) } ?? usage?.cpuPercent
+        usage = ResourceUsage(
+            entryID: id, memoryBytes: sample.memoryBytes, cpuPercent: cpu, threadCount: sample.threadCount)
+        lastSample = sample
+    }
+
+    // MARK: - HTTP probes
+
+    func probe(for entry: PortEntry) -> HTTPProbeResult? {
+        guard preferences.probesWebServers, let record = probes[entry.id],
+            record.identity == entry.process.identity
+        else { return nil }
+        return record.result
+    }
+
+    static func isProbeable(_ entry: PortEntry) -> Bool {
+        !HTTPProbe.probeURLs(for: entry).isEmpty
+    }
+
+    /// Checks primary web servers that have no recent answer. New servers are checked once when they appear;
+    /// opening the panel re-checks anything older than `probeMaximumAge`. No periodic requests beyond that,
+    /// so servers that log every request are not flooded.
+    private func probeWebServers(maximumAge: TimeInterval) {
+        guard preferences.probesWebServers else { return }
+        for entry in snapshot.entries where entry.role == .primary {
+            probe(entry, maximumAge: maximumAge)
+        }
+    }
+
+    private func probe(_ entry: PortEntry, maximumAge: TimeInterval) {
+        guard preferences.probesWebServers, Self.isProbeable(entry), !probesInFlight.contains(entry.id) else { return }
+        if let record = probes[entry.id], record.identity == entry.process.identity,
+            Date().timeIntervalSince(record.probedAt) < maximumAge
+        {
+            return
+        }
+        probesInFlight.insert(entry.id)
+        let probe = httpProbe
+        Task { [weak self] in
+            let result = await probe.probe(entry)
+            guard let self else { return }
+            probesInFlight.remove(entry.id)
+            guard let result, snapshot.entries.contains(where: { $0.id == entry.id }) else { return }
+            withAnimation(Theme.fast) {
+                self.probes[entry.id] = ProbeRecord(result: result, probedAt: Date(), identity: entry.process.identity)
+            }
+        }
+    }
+
+    // MARK: - Watching and stop alerts
+
+    func isWatched(_ port: UInt16) -> Bool {
+        preferences.watchedPorts.contains { $0.port == port }
+    }
+
+    func toggleWatch(_ entry: PortEntry) {
+        if isWatched(entry.port) {
+            unwatch(entry.port)
+        } else {
+            preferences.watchedPorts.append(WatchedPort(port: entry.port, label: entry.label))
+            preferences.watchedPorts.sort { $0.port < $1.port }
+            Task { await ensureNotificationPermission() }
+            updateBackgroundPolling()
+        }
+    }
+
+    func unwatch(_ port: UInt16) {
+        withAnimation(Theme.fast) {
+            preferences.watchedPorts.removeAll { $0.port == port }
+        }
+        if preferences.stopAlerts != .projects { stopDetector.forget(port) }
+        updateBackgroundPolling()
+    }
+
+    /// Watched ports with nothing listening on them right now.
+    var watchedNotRunning: [WatchedPort] {
+        guard hasScannedOnce else { return [] }
+        let listening = Set(snapshot.entries.map(\.port))
+        return preferences.watchedPorts.filter { !listening.contains($0.port) }
+    }
+
+    func stopAlertsDidChange() {
+        stopDetector.reset()
+        updateBackgroundPolling()
+        Task { await ensureNotificationPermission() }
+    }
+
+    private var alertsNeedPolling: Bool {
+        switch preferences.stopAlerts {
+        case .off: false
+        case .watched: !preferences.watchedPorts.isEmpty
+        case .projects: true
+        }
+    }
+
+    private func detectStops() {
+        guard preferences.stopAlerts != .off else { return }
+        let watched = Dictionary(preferences.watchedPorts.map { ($0.port, $0.label) }) { first, _ in first }
+        var listening: [UInt16: String] = [:]
+        for entry in snapshot.entries {
+            if let label = watched[entry.port] {
+                listening[entry.port] = label
+            } else if preferences.stopAlerts == .projects, entry.role == .primary, let project = entry.project {
+                listening[entry.port] = entry.label == project.name ? entry.label : "\(entry.label) in \(project.name)"
+            }
+        }
+        for stopped in stopDetector.update(listening: listening) {
+            notifier.postStopped(label: stopped.label, port: stopped.port)
+        }
+    }
+
+    private func ensureNotificationPermission() async {
+        guard alertsNeedPolling else { return }
+        notificationsDenied = await notifier.requestAuthorization() == .denied
+    }
+
+    func refreshNotificationAuthorization() async {
+        notificationsDenied = await notifier.refreshAuthorization() == .denied
     }
 }

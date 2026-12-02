@@ -2,14 +2,15 @@
 
 A native macOS menu bar app that shows what is running on localhost.
 
-Click the menu bar icon and Lokal lists every listening port on your machine, the process behind it, and the project it belongs to. It recognises common services (Postgres, Redis, Vite, Next.js, Docker containers, ...) and lets you open, copy, reveal, or kill each one without leaving the menu bar.
+Click the menu bar icon and Lokal lists every listening port on your machine, the process behind it, and the project it belongs to. It recognises common services (Postgres, Redis, Vite, Next.js, Docker containers, ...) and lets you open, copy, reveal, or kill each one without leaving the menu bar. Click a row for its details: page title and HTTP status, uptime, CPU and memory, the full command, and a QR code to open it on your phone. Watch a port and Lokal tells you when it stops.
 
-Free and open source (MIT). No accounts, no sign-in, no telemetry. The only network traffic is the Sparkle update check.
+Free and open source (MIT). No accounts, no sign-in, no telemetry. The only connection that leaves your Mac is the Sparkle update check.
 
 <p align="center">
-  <img src="web/public/screenshot.svg" alt="Lokal panel showing listening ports grouped by project" width="420">
-  <br>
-  <sub>Placeholder illustration. A real screenshot lands before 1.0.</sub>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshot-dark.png">
+    <img src=".github/assets/screenshot-light.png" alt="The Lokal panel. A watched Astro port shows as not running. The acme monorepo lists Next.js and Vite with their page titles; the Vite row is open, showing uptime, CPU and memory, HTTP status, address, process, folder and command, with Watch and Phone buttons and a QR code for opening it on a phone. Below, a Uvicorn server in the billing project carries a 503 badge." width="400">
+  </picture>
 </p>
 
 ## Install
@@ -79,6 +80,15 @@ To add a service, append an object to the file and run the tests. A test validat
 
 Ports published by Docker Desktop or OrbStack show the container name. Lokal talks to the local Docker Engine socket directly. This is a Unix socket on your machine, not a network connection.
 
+### Details, watching and your phone
+
+Click a row to see more about it, and double-click to open it in the browser.
+
+- **Status and page title.** Lokal sends one `GET` to each web server when it appears, and again when you open the panel if the last check is more than 10 seconds old. The page title replaces the process name on the row. A 5xx response, or no response at all, puts a badge on the row. Requests only go to `localhost`, redirects are reported but never followed, and no cookies or cache are used. Settings → Web servers turns this off.
+- **Process facts.** How long the process has been running, its CPU and memory (the same figure Activity Monitor shows), the full command line and the working directory, all read with `libproc`.
+- **Open on your phone.** For servers listening on all interfaces, the QR button shows a code for your Mac's LAN address, such as `http://192.168.1.23:5173`. It is generated on your Mac. Servers bound to `127.0.0.1` cannot be reached from other devices, and the details say so.
+- **Watch a port.** Pinned ports stay in the panel under "Not running" while nothing is listening on them. When a watched server stops, Lokal posts a notification. It waits a few seconds first, so a dev server restarting does not count, and ports you kill from Lokal never notify. While something is watched, Lokal scans every 5 seconds in the background. Settings → Notifications can also cover every project port, or turn notifications off.
+
 ## Repository layout
 
 This is a monorepo.
@@ -88,7 +98,7 @@ This is a monorepo.
 | `app/` | The macOS app: an Xcode project plus the `LokalCore` Swift package that holds all logic and tests |
 | `web/` | The website at lokal.sigurdarson.is (TanStack Start on Cloudflare Workers), the Sparkle appcast, and the download redirect |
 | `homebrew/` | The Homebrew cask. Source of truth, mirrored automatically to [sigurdarson/homebrew-tap](https://github.com/sigurdarson/homebrew-tap) |
-| `.github/` | CI and release workflows, issue and PR templates |
+| `.github/` | CI and release workflows, issue and PR templates, README images |
 | `PLAN.md` | Architecture, decisions, and roadmap |
 
 ## Building locally
@@ -117,7 +127,7 @@ Tagged releases are built, signed and notarized by GitHub Actions. The same run 
 
 ## Privacy
 
-Lokal makes no network requests except to `lokal.sigurdarson.is/appcast.xml` for update checks, which you can disable in Settings. Nothing is collected or sent anywhere.
+Lokal makes no network requests off your Mac except to `lokal.sigurdarson.is/appcast.xml` for update checks, which you can disable in Settings. Status checks of web servers go to `localhost` only, and QR codes are generated locally. Nothing is collected or sent anywhere.
 
 ## License
 

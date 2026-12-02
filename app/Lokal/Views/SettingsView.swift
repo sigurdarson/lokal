@@ -30,9 +30,9 @@ struct SettingsView: View {
                         .foregroundStyle(.red)
                 }
                 Toggle("Show port count in the menu bar", isOn: $preferences.showsBadge)
-                    .onChange(of: preferences.showsBadge) { _, _ in model.updateBadgePolling() }
+                    .onChange(of: preferences.showsBadge) { _, _ in model.updateBackgroundPolling() }
                 Text(
-                    "Showing the count polls every 30 seconds while the panel is closed. Otherwise Lokal only scans while the panel is open."
+                    "Showing the count scans every 30 seconds while the panel is closed. Otherwise Lokal only scans while the panel is open, unless stop notifications need it."
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -45,6 +45,41 @@ struct SettingsView: View {
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            }
+
+            Section("Web servers") {
+                Toggle("Show status and page title", isOn: $preferences.probesWebServers)
+                Text(
+                    "Lokal sends one GET request to each web server when it appears and when you open the panel. Requests only go to localhost and redirects are not followed."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+
+            Section("Notifications") {
+                Picker("Notify when a server stops", selection: $preferences.stopAlerts) {
+                    ForEach(Preferences.StopAlerts.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .onChange(of: preferences.stopAlerts) { _, _ in model.stopAlertsDidChange() }
+                Text(
+                    "Watch a port from its details or context menu. While something is being watched, Lokal scans every 5 seconds in the background. Ports you kill from Lokal never notify."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                if model.notificationsDenied, preferences.stopAlerts != .off {
+                    HStack {
+                        Text("Notifications are turned off for Lokal.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open System Settings") {
+                            NSWorkspace.shared.open(
+                                URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                        }
+                    }
+                }
             }
 
             Section("Killing") {
@@ -74,9 +109,11 @@ struct SettingsView: View {
                     .onChange(of: automaticUpdates) { _, enabled in updaterModel.automaticallyChecksForUpdates = enabled
                     }
                 HStack {
-                    Text("Updates are fetched from lokal.sigurdarson.is. This is the only network request Lokal makes.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Updates are fetched from lokal.sigurdarson.is. This is the only request Lokal makes beyond your own Mac."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     Spacer()
                     Button("Check Now") { updaterModel.checkForUpdates() }
                         .disabled(!updaterModel.canCheckForUpdates)
@@ -96,6 +133,7 @@ struct SettingsView: View {
             automaticUpdates = updaterModel.automaticallyChecksForUpdates
             launchAtLogin = LoginItem.isEnabled
             NSApplication.shared.activate()
+            Task { await model.refreshNotificationAuthorization() }
         }
     }
 

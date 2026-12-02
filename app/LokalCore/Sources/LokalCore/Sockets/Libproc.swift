@@ -72,6 +72,24 @@ enum Libproc {
         return path.isEmpty ? nil : path
     }
 
+    /// Resource usage counters. CPU times are in Mach absolute time units, not nanoseconds, on Apple silicon.
+    static func resourceUsage(of pid: pid_t) -> rusage_info_v4? {
+        var info = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        }
+        return result == 0 ? info : nil
+    }
+
+    static func threadCount(of pid: pid_t) -> Int? {
+        var info = proc_taskinfo()
+        let size = Int32(MemoryLayout<proc_taskinfo>.size)
+        let filled = withUnsafeMutablePointer(to: &info) { pointer in
+            proc_pidinfo(pid, PROC_PIDTASKINFO, 0, pointer, size)
+        }
+        return filled == size ? Int(info.pti_threadnum) : nil
+    }
+
     private static func string(from buffer: [CChar]) -> String {
         let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
         return String(decoding: bytes, as: UTF8.self)

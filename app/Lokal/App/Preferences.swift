@@ -11,6 +11,26 @@ final class Preferences {
         static let terminalBundleID = "terminalBundleID"
         static let showsAuxiliaryPorts = "showsAuxiliaryPorts"
         static let collapsedGroups = "collapsedGroups"
+        static let probesWebServers = "probesWebServers"
+        static let stopAlerts = "stopAlerts"
+        static let watchedPorts = "watchedPorts"
+    }
+
+    /// Which stopped servers deserve a notification.
+    enum StopAlerts: String, CaseIterable, Identifiable {
+        case off
+        case watched
+        case projects
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .off: "Never"
+            case .watched: "Watched ports"
+            case .projects: "Watched and project ports"
+            }
+        }
     }
 
     private let defaults: UserDefaults
@@ -44,6 +64,20 @@ final class Preferences {
         didSet { defaults.set(showsAuxiliaryPorts, forKey: Key.showsAuxiliaryPorts) }
     }
 
+    /// Send one GET to each local web server for its status and page title.
+    var probesWebServers: Bool {
+        didSet { defaults.set(probesWebServers, forKey: Key.probesWebServers) }
+    }
+
+    var stopAlerts: StopAlerts {
+        didSet { defaults.set(stopAlerts.rawValue, forKey: Key.stopAlerts) }
+    }
+
+    /// Ports the user pinned. Shown even when nothing is listening on them.
+    var watchedPorts: [WatchedPort] {
+        didSet { defaults.set(try? JSONEncoder().encode(watchedPorts), forKey: Key.watchedPorts) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         showsBadge = defaults.bool(forKey: Key.showsBadge)
@@ -52,5 +86,18 @@ final class Preferences {
         terminalBundleID = defaults.string(forKey: Key.terminalBundleID) ?? ""
         showsAuxiliaryPorts = defaults.bool(forKey: Key.showsAuxiliaryPorts)
         collapsedGroups = Set(defaults.stringArray(forKey: Key.collapsedGroups) ?? [])
+        probesWebServers = defaults.object(forKey: Key.probesWebServers) as? Bool ?? true
+        stopAlerts = defaults.string(forKey: Key.stopAlerts).flatMap(StopAlerts.init) ?? .watched
+        watchedPorts =
+            defaults.data(forKey: Key.watchedPorts).flatMap { try? JSONDecoder().decode([WatchedPort].self, from: $0) }
+            ?? []
     }
+}
+
+/// A port the user wants to keep an eye on, with the name it had when they pinned it.
+struct WatchedPort: Codable, Hashable, Identifiable {
+    var port: UInt16
+    var label: String
+
+    var id: UInt16 { port }
 }
