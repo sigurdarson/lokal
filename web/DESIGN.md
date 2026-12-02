@@ -37,6 +37,8 @@ Current assignments and their worst-case ratios:
 | `--text-on-inverse-aaa` | gray-50, 17.2:1 | gray-900, 17.2:1 |
 | `--nontext-aa` | gray-500, 3.8:1 | gray-500, 3.2:1 |
 | `--border-decorative` | gray-200 | gray-800 |
+| `--border-placeholder-decorative` | gray-300 | gray-700 |
+| `--surface-qr-decorative` / `--qr-ink-decorative` | gray-50 / gray-950 | gray-50 / gray-950 (QR codes stay dark on light so they scan) |
 
 `--text-aa` exceeds AAA on most surfaces in light mode. That is fine: the suffix is a floor, not a target. `gray-500` on `gray-100` measures 4.34:1, which is why light-mode `-aa` text is `gray-600` and `gray-500` is reserved for `--nontext-aa`.
 
