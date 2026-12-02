@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Click a row to see its details: HTTP status and response time, page title, bound address, uptime, CPU and memory, full command line and working directory. Watch, QR code, copy, Finder, editor and terminal actions sit in the details too, so they no longer live only in the context menu.
+- Web servers show their page title in place of the process name. A server error or a server that stopped answering gets a badge. Lokal checks each server once when it appears and when the panel opens, on localhost only, without following redirects. A setting turns this off.
+- Open on your phone: servers listening on all interfaces show a QR code and the LAN address, generated on your Mac.
+- Watch a port to keep it in the panel under "Not running" while it is down, and to get a notification when it stops. Restarts are ignored and ports you kill from Lokal never notify. Notifications can also cover every project port.
+
+### Fixed
+
+- A group whose ports are all hidden no longer shows an empty header.
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed

@@ -2,7 +2,7 @@ import AppKit
 import LokalCore
 import SwiftUI
 
-/// The kill control, one persistent view. Idle it is an × on a 6 pt rounded square that winds up on hover.
+/// The kill control, one persistent view. Idle it is an × on a 6 pt rounded square that makes a quarter turn on hover.
 /// Tapped, a Kill label grows in beside the ×, the background stretches into a capsule on the inverse
 /// surface, and the × becomes cancel. Return confirms, Escape cancels, Option-click skips.
 struct KillButton: View {
@@ -60,7 +60,6 @@ struct KillButton: View {
             // A zero-distance drag fires on the first mouse-down event, so the capsule opens instantly.
             Image(systemName: "xmark")
                 .font(.system(size: confirming ? 9 : 12, weight: confirming ? .bold : .medium))
-                .scaleEffect(hovering && !confirming && !reduceMotion ? 1.2 : 1)
                 .rotationEffect(hovering && !confirming && !reduceMotion ? .degrees(90) : .zero)
                 .opacity(confirming ? 0.7 : 1)
                 .frame(width: confirming ? 22 : Theme.iconButtonSize, height: Theme.iconButtonSize)

@@ -5,6 +5,7 @@ import SwiftUI
 struct PanelView: View {
     @Environment(AppModel.self) private var model
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentHeight: CGFloat = 0
     private let maximumListHeight: CGFloat = 520
 
@@ -56,25 +57,34 @@ struct PanelView: View {
                 .controlSize(.small)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
-        } else if model.snapshot.isEmpty {
+        } else if model.visibleGroups.isEmpty && model.watchedNotRunning.isEmpty {
             EmptyStateView()
         } else {
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(model.snapshot.groups) { group in
+                // A plain VStack, not a LazyVStack: the list is short and eager layout lets rows animate
+                // their height when details open and close.
+                VStack(spacing: 0) {
+                    WatchedSectionView(ports: model.watchedNotRunning)
+                    ForEach(model.visibleGroups) { group in
                         GroupSectionView(group: group)
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
-                } action: {
-                    contentHeight = $0
+                } action: { height in
+                    // The first measurement sizes the panel outright; later ones glide with the rows.
+                    if contentHeight == 0 {
+                        contentHeight = height
+                    } else {
+                        withAnimation(Theme.reveal(reduceMotion: reduceMotion)) { contentHeight = height }
+                    }
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
             .frame(height: min(contentHeight, maximumListHeight))
-            .animation(.default, value: model.snapshot.groups.map(\.id))
+            .animation(.default, value: model.visibleGroups.map(\.id))
+            .animation(.default, value: model.watchedNotRunning)
         }
     }
 

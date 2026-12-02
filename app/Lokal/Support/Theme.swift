@@ -34,6 +34,20 @@ enum Theme {
         dark: gray50.withAlphaComponent(0.16)
     )
 
+    /// An expanded row: a whiter card in light mode, a darker well in dark mode. Text tiers hold because the
+    /// card sits between the page and raised surfaces.
+    static let surfaceCard = dynamic(light: gray50, dark: gray950.withAlphaComponent(0.55))
+    /// Inset areas inside a card (command line, QR panel): the sunken surface at reduced alpha.
+    static let surfaceWell = dynamic(
+        light: gray200.withAlphaComponent(0.6),
+        dark: gray800.withAlphaComponent(0.55)
+    )
+    /// Soft lift under a card in light mode; invisible against the dark panel, which is the point.
+    static let shadowCard = dynamic(
+        light: gray950.withAlphaComponent(0.07),
+        dark: gray950.withAlphaComponent(0.0)
+    )
+
     // MARK: Text
 
     static let textAAA = dynamic(light: gray900, dark: gray50)
@@ -45,6 +59,9 @@ enum Theme {
 
     static let nontextAA = Color(nsColor: gray500)
     static let borderDecorative = dynamic(light: gray200, dark: gray800)
+    /// Dashed outline for placeholders (a watched port that is not running). One step stronger than the
+    /// hairline so the dashes survive on the dark panel.
+    static let borderPlaceholderDecorative = dynamic(light: gray300, dark: gray700)
 
     // MARK: Metrics (points; the web values in rem × 16)
 
@@ -56,7 +73,18 @@ enum Theme {
     static let buttonRadius: CGFloat = 8
     static let iconButtonSize: CGFloat = 24
     static let radiusSmall: CGFloat = 6
+    static let radiusMedium: CGFloat = 10
     static let radiusLarge: CGFloat = 14
+    /// Gaps inside a card: between its wells and the toolbar, and the wells' own padding.
+    static let rowInset: CGFloat = 8
+    /// Rows, headers and cards sit this far in from the panel edge. With `cardPadding` inside, their text lands
+    /// 16 pt from the edge, in line with the panel title.
+    static let rowOuterInset: CGFloat = 4
+    static let pillHeight: CGFloat = 24
+    /// Inner margin of every row, header and card. The same open or closed, so nothing shifts when a card opens.
+    static let cardPadding: CGFloat = 12
+    /// Gap between neighbouring icon buttons: the row's open and kill controls, and the details toolbar.
+    static let iconButtonSpacing: CGFloat = 4
     static let panelOpacity: Double = 0.92
 
     // MARK: Type
@@ -69,11 +97,22 @@ enum Theme {
     static let label = Font.system(size: 12, weight: .semibold)
     static let small = Font.system(size: 12)
     static let chip = Font.system(size: 10, weight: .medium)
+    static let statValue = Font.system(size: 13, weight: .medium).monospacedDigit()
+    static let statLabel = Font.system(size: 10.5)
+    static let codeMono = Font.system(size: 11, design: .monospaced)
+    static let pill = Font.system(size: 11.5, weight: .medium)
 
     // MARK: Motion
 
     static let springPop = Animation.spring(duration: 0.26, bounce: 0.35)
     static let fast = Animation.easeOut(duration: 0.12)
+    /// Opening and closing details: a soft spring with barely any overshoot.
+    static let reveal = Animation.spring(duration: 0.38, bounce: 0.1)
+
+    /// `reveal`, or a quick fade under Reduce Motion.
+    static func reveal(reduceMotion: Bool) -> Animation {
+        reduceMotion ? fast : reveal
+    }
 
     // MARK: Helpers
 
